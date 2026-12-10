@@ -6,19 +6,3 @@ rustflags = ["-C", "link-arg=-undefined", "-C", "link-arg=dynamic_lookup"]
 
 [target.x86_64-apple-darwin]
 rustflags = ["-C", "link-arg=-undefined", "-C", "link-arg=dynamic_lookup"]
-
-# Local dev only: patch the git deps with the sibling checkouts so
-# builds work against in-flight work without waiting for pushes.
-[patch."https://github.com/omnizip/cabriolet-rs"]
-cabriolet = { path = "../cabriolet-rs/cabriolet" }
-
-[patch."https://github.com/omnizip/omnizip-rs"]
-omnizip-archive-core = { path = "../omnizip-rs/omnizip-archive-core" }
-omnizip-cpio = { path = "../omnizip-rs/omnizip-cpio" }
-omnizip-lzma = { path = "../omnizip-rs/omnizip-lzma" }
-omnizip-ole = { path = "../omnizip-rs/omnizip-ole" }
-omnizip-rpm = { path = "../omnizip-rs/omnizip-rpm" }
-omnizip-sevenzip = { path = "../omnizip-rs/omnizip-sevenzip" }
-omnizip-tar = { path = "../omnizip-rs/omnizip-tar" }
-omnizip-xar = { path = "../omnizip-rs/omnizip-xar" }
-omnizip-zip = { path = "../omnizip-rs/omnizip-zip" }
