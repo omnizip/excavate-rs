@@ -1,0 +1,22 @@
+[package]
+name = "excavate-ruby"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+description = "Magnus binding: the excavate archive extraction as a native Ruby extension"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+magnus = { version = "0.9", features = ["bytes"] }
+
+[dependencies.excavate]
+path = "../excavate"
+
+[lints]
+workspace = true

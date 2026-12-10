@@ -1,0 +1,28 @@
+[package]
+name = "excavate-py"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+description = "PyO3 binding: the excavate archive extraction as a native Python extension"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = []
+# Gate the extension-module link so `cargo test` can run against the
+# plain interpreter; maturin/wheel builds pass --features extension-module.
+extension-module = ["pyo3/extension-module"]
+
+[dependencies]
+pyo3 = "0.30"
+
+[dependencies.excavate]
+path = "../excavate"
+
+[lints]
+workspace = true

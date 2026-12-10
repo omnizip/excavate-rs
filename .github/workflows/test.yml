@@ -13,6 +13,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '4.0'
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
@@ -24,3 +27,21 @@ jobs:
       - run: cargo test --workspace
         env:
           EXCAVATE_TESTSUITE_DIR: ${{ github.workspace }}/../excavate-testsuite
+      - name: Ruby smoke (magnus extension)
+        run: |
+          cargo build -p excavate-ruby
+          ruby scripts/ruby-smoke.rb fixtures/hello.zip
+      - name: Python smoke (PyO3 extension)
+        run: |
+          cargo build -p excavate-py --features extension-module
+          python3 scripts/python-smoke.py fixtures/hello.zip
+
+  wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo check -p excavate-wasm --target wasm32-unknown-unknown
