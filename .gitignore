@@ -1,4 +1,3 @@
 /target
-/.cargo/
 scripts/excavate_ruby.*
 scripts/excavate_py.*
