@@ -33,7 +33,7 @@ version = "0.21.118"
 default-features = false
 
 [dependencies.cabriolet]
-path = "../../cabriolet-rs/cabriolet"
+git = "https://github.com/omnizip/cabriolet-rs"
 
 [dependencies.flate2]
 version = "1"
