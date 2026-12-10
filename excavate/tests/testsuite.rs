@@ -166,20 +166,10 @@ fn run_extract_case(
 /// owns each. They are run and their outcome is printed (prefixed GAP)
 /// but they do not fail the gate until the underlying crate ships the
 /// missing support; see the omnizip-rs issues.
-const KNOWN_GAPS: &[(&str, &str)] = &[
-    (
-        "archives.fonts_7z.extract.0001",
-        "no Rust 7z decoder (seven_zip crate pending, omnizip-rs)",
-    ),
-    (
-        "archives.fonts_7z_with_bcj.extract.0001",
-        "no Rust 7z decoder (seven_zip crate pending, omnizip-rs)",
-    ),
-    (
-        "archives.fonts_old.extract.0001",
-        "omnizip-cpio crate lacks old-format (070707) magic",
-    ),
-];
+const KNOWN_GAPS: &[(&str, &str)] = &[(
+    "archives.fonts_old.extract.0001",
+    "omnizip-cpio crate lacks old-format (070707) magic",
+)];
 
 #[test]
 fn conformance_all_extract_cases() {

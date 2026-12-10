@@ -11,50 +11,25 @@ description.workspace = true
 
 [dependencies]
 thiserror = { workspace = true }
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 
-[dependencies.omnizip-xar]
-version = "0.21.118"
-default-features = false
-
-[dependencies.omnizip-cpio]
-version = "0.21.118"
-default-features = false
-
-[dependencies.omnizip-lzma]
-version = "0.21.118"
-default-features = false
-
-[dependencies.omnizip-rpm]
-version = "0.21.118"
-default-features = false
-
-[lints]
-workspace = true
-
-
-[dependencies.omnizip-zip]
-version = "0.21.118"
-default-features = false
-
-[dependencies.omnizip-tar]
-version = "0.21.118"
-default-features = false
-
-[dependencies.omnizip-ole]
-version = "0.21.118"
-default-features = false
-
-[dependencies.omnizip-archive-core]
-version = "0.21.118"
-default-features = false
+# Pinned to the feat/bcj2-sevenzip branch until the BCJ2 7z decoder
+# merges and publishes (omnizip-rs PR); flip back to crates.io then.
+omnizip-archive-core = { git = "https://github.com/omnizip/omnizip-rs", branch = "feat/bcj2-sevenzip", default-features = false }
+omnizip-cpio = { git = "https://github.com/omnizip/omnizip-rs", branch = "feat/bcj2-sevenzip", default-features = false }
+omnizip-lzma = { git = "https://github.com/omnizip/omnizip-rs", branch = "feat/bcj2-sevenzip", default-features = false }
+omnizip-ole = { git = "https://github.com/omnizip/omnizip-rs", branch = "feat/bcj2-sevenzip", default-features = false }
+omnizip-rpm = { git = "https://github.com/omnizip/omnizip-rs", branch = "feat/bcj2-sevenzip", default-features = false }
+omnizip-sevenzip = { git = "https://github.com/omnizip/omnizip-rs", branch = "feat/bcj2-sevenzip", default-features = false }
+omnizip-tar = { git = "https://github.com/omnizip/omnizip-rs", branch = "feat/bcj2-sevenzip", default-features = false }
+omnizip-xar = { git = "https://github.com/omnizip/omnizip-rs", branch = "feat/bcj2-sevenzip", default-features = false }
+omnizip-zip = { git = "https://github.com/omnizip/omnizip-rs", branch = "feat/bcj2-sevenzip", default-features = false }
 
 [dependencies.cabriolet]
 git = "https://github.com/omnizip/cabriolet-rs"
 
-[dependencies.flate2]
-version = "1"
-default-features = false
-features = ["rust_backend"]
+[lints]
+workspace = true
 
 [dev-dependencies.serde_yaml]
 version = "0.9"

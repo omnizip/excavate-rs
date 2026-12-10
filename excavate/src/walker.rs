@@ -72,10 +72,11 @@ pub fn extract_once(
         Some("ole") => extract_ole(data, out),
         Some("rpm") => extract_rpm(data, source_name, out),
         Some("cab") => extract_cab_data(data, out),
-        // Ruby routes `exe` to the 7z extractor; without a Rust 7z
-        // decoder, self-extracting executables are handled through the
-        // embedded-cabinet search (cab-based SFX only).
-        Some("exe") => extract_sfx(data, out),
+        // Ruby `SevenZipExtractor` handles both: a plain 7z parses at
+        // offset zero, a self-extracting executable is located through
+        // the embedded-signature scan, and older Microsoft cab-SFX
+        // toolchains fall back to the cab search (NestedCabFallback).
+        Some("seven_zip" | "exe") => extract_seven_zip_or_cab(data, out),
         _ => Err(Error::UnknownArchive {
             path: source_name.to_string(),
         }),
@@ -93,7 +94,7 @@ fn extract_inner(
 ) -> Result<()> {
     match detect_bytes(data) {
         Some("gzip") | Some("xz") | Some("zip") | Some("tar") | Some("cpio") | Some("xar")
-        | Some("ole") | Some("rpm") | Some("cab") | Some("exe") => {
+        | Some("ole") | Some("rpm") | Some("cab") | Some("seven_zip") | Some("exe") => {
             extract_once(data, source_name, depth, out)
         }
         _ => {
@@ -188,20 +189,39 @@ fn extract_cab_data(data: &[u8], out: &mut Vec<ExtractedFile>) -> Result<()> {
     Ok(())
 }
 
-/// Cabinet SFX: extract the embedded cabinets (the Ruby cab fallback
-/// for self-extracting executables). Genuine 7z archives have no Rust
-/// decoder yet and surface as unknown archives.
-fn extract_sfx(data: &[u8], out: &mut Vec<ExtractedFile>) -> Result<()> {
+/// Ruby `SevenZipExtractor` (handles `seven_zip` and `exe`): extract
+/// the 7z at the first embedded signature (offset zero for plain
+/// archives), falling back to the cab search for cab-based SFX
+/// executables. Signature-less data with neither payload surfaces as
+/// an unknown archive.
+fn extract_seven_zip_or_cab(data: &[u8], out: &mut Vec<ExtractedFile>) -> Result<()> {
+    let mut seven_zip_error = None;
+    if let Some(pos) = seven_zip_signature_offset(data) {
+        match extract_entries(
+            omnizip_sevenzip::reader::SevenZipReader::from_bytes(&data[pos..])?,
+            out,
+        ) {
+            Ok(()) => return Ok(()),
+            Err(e) => seven_zip_error = Some(e),
+        }
+    }
     let cabinets = cabriolet::Cabinet::search(data);
     if cabinets.is_empty() {
-        return Err(Error::UnknownArchive {
-            path: "embedded cabinet".to_string(),
-        });
+        return Err(seven_zip_error.unwrap_or(Error::UnknownArchive {
+            path: "7z or embedded cab payload".to_string(),
+        }));
     }
     for cabinet in &cabinets {
         extract_cabinet(cabinet, out)?;
     }
     Ok(())
+}
+
+/// Byte position of the first 7z signature header, if present.
+fn seven_zip_signature_offset(data: &[u8]) -> Option<usize> {
+    const SIGNATURE: [u8; 6] = [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C];
+    (0..data.len().saturating_sub(SIGNATURE.len()))
+        .find(|&i| data[i..i + SIGNATURE.len()] == SIGNATURE)
 }
 
 fn extract_cabinet(cabinet: &cabriolet::Cabinet, out: &mut Vec<ExtractedFile>) -> Result<()> {
