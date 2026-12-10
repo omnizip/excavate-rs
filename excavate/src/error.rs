@@ -27,6 +27,10 @@ pub enum Error {
     /// Filesystem access failed.
     #[error(transparent)]
     Io(#[from] std::io::Error),
+
+    /// Error from an underlying archive reader (zip/tar/ole).
+    #[error(transparent)]
+    Archive(#[from] omnizip_archive_core::ArchiveError),
 }
 
 /// Convenience alias for results in this crate.

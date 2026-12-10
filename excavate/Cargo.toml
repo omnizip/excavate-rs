@@ -14,3 +14,34 @@ thiserror = { workspace = true }
 
 [lints]
 workspace = true
+
+
+[dependencies.omnizip-zip]
+version = "0.21.118"
+default-features = false
+
+[dependencies.omnizip-tar]
+version = "0.21.118"
+default-features = false
+
+[dependencies.omnizip-ole]
+version = "0.21.118"
+default-features = false
+
+[dependencies.omnizip-archive-core]
+version = "0.21.118"
+default-features = false
+
+[dependencies.cabriolet]
+path = "../../cabriolet-rs/cabriolet"
+
+[dependencies.flate2]
+version = "1"
+default-features = false
+features = ["rust_backend"]
+
+[dev-dependencies.serde_yaml]
+version = "0.9"
+
+[dev-dependencies.sha2]
+version = "0.10"

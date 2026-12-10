@@ -6,6 +6,7 @@
 
 pub mod detect;
 pub mod error;
+pub mod walker;
 
 pub use detect::detect_bytes;
 pub use error::{Error, Result};
