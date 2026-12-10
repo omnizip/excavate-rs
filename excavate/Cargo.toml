@@ -12,6 +12,22 @@ description.workspace = true
 [dependencies]
 thiserror = { workspace = true }
 
+[dependencies.omnizip-xar]
+version = "0.21.118"
+default-features = false
+
+[dependencies.omnizip-cpio]
+version = "0.21.118"
+default-features = false
+
+[dependencies.omnizip-lzma]
+version = "0.21.118"
+default-features = false
+
+[dependencies.omnizip-rpm]
+version = "0.21.118"
+default-features = false
+
 [lints]
 workspace = true
 

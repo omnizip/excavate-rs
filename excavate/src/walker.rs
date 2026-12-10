@@ -1,17 +1,22 @@
-//! Recursive nested-archive extraction: the Rust port of the Ruby
-//! excavate `Archive#extract(recursive_packages: true)` flow.
+//! Single-level archive extraction: the Rust port of the Ruby
+//! excavate `Archive#extract` (non-recursive) flow.
 //!
-//! Detection → extraction → replace-with-contents → recursion, with a
-//! depth cap and path-traversal guards. Unsupported nested formats stay
-//! as raw leaf files.
+//! Mirrors the Ruby extractor registry: gzip/xz decompress and chain
+//! into the inner format (raw fallback named after the source file);
+//! container formats (zip/tar/cpio/ole/xar) list entries at the root;
+//! rpm writes its raw payload under the `{base}.{format}.{ext}` rule;
+//! cab extracts directly or, for self-extracting executables, via the
+//! embedded-cabinet search. Nested archive entries stay as raw leaf
+//! files, exactly like the Ruby single-level flow.
 
 use crate::detect_bytes;
 use crate::error::{Error, Result};
 
-/// Maximum nesting depth (bounded work on hostile inputs).
+/// Maximum composite-chain depth (gz/xz wrapping), bounding hostile
+/// inputs.
 pub const MAX_DEPTH: usize = 16;
 
-/// One extracted leaf file: `path` relative to the extraction root
+/// One extracted file: `path` relative to the extraction root
 /// (`/`-separated) and its decoded content.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExtractedFile {
@@ -19,159 +24,214 @@ pub struct ExtractedFile {
     pub content: Vec<u8>,
 }
 
-/// Extract `data` recursively. `prefix` is the path the archive itself
-/// occupies in the tree (empty at the root); nested archives are replaced
-/// by directories of their contents.
-pub fn extract_recursive(
+/// Extract `data` (whose file name is `source_name`) into `out`, once.
+/// Nested archive entries stay as raw leaf files.
+pub fn extract_once(
     data: &[u8],
-    prefix: &str,
+    source_name: &str,
     depth: usize,
     out: &mut Vec<ExtractedFile>,
 ) -> Result<()> {
     if depth > MAX_DEPTH {
         return Err(Error::Io(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
-            format!("nesting depth exceeds {MAX_DEPTH}"),
+            format!("composite chain exceeds {MAX_DEPTH}"),
         )));
     }
     match detect_bytes(data) {
-        Some("zip") => extract_zip(data, prefix, depth, out)?,
-        Some("tar") => extract_tar(data, prefix, depth, out)?,
-        Some("gzip") => extract_gzip(data, prefix, depth, out)?,
-        Some("cab") => extract_cab(data, prefix, depth, out)?,
-        Some("ole") => extract_ole(data, prefix, depth, out)?,
+        Some("gzip") => {
+            let mut decoder = flate2::read::GzDecoder::new(data);
+            let mut inner = Vec::new();
+            std::io::Read::read_to_end(&mut decoder, &mut inner)?;
+            extract_inner(&inner, source_name, depth + 1, out)
+        }
+        Some("xz") => {
+            let inner = omnizip_lzma::xz_container::xz_decompress(data).map_err(|e| {
+                Error::Io(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    format!("xz: {e}"),
+                ))
+            })?;
+            extract_inner(&inner, source_name, depth + 1, out)
+        }
+        Some("zip") => extract_entries(omnizip_zip::ZipReader::from_bytes(data)?, out),
+        Some("tar") => extract_entries(omnizip_tar::TarReader::from_bytes(data)?, out),
+        Some("cpio") => extract_entries(omnizip_cpio::CpioReader::from_bytes(data)?, out),
+        Some("xar") => {
+            let before = out.len();
+            extract_entries(omnizip_xar::reader::XarReader::from_bytes(data)?, out)?;
+            // Ruby XarExtractor renames every extracted "Payload" file
+            // to "Payload.cpio.gz" after extraction.
+            for file in &mut out[before..] {
+                if file.path.rsplit('/').next() == Some("Payload") {
+                    file.path.push_str(".cpio.gz");
+                }
+            }
+            Ok(())
+        }
+        Some("ole") => extract_ole(data, out),
+        Some("rpm") => extract_rpm(data, source_name, out),
+        Some("cab") => extract_cab_data(data, out),
+        // Ruby routes `exe` to the 7z extractor; without a Rust 7z
+        // decoder, self-extracting executables are handled through the
+        // embedded-cabinet search (cab-based SFX only).
+        Some("exe") => extract_sfx(data, out),
+        _ => Err(Error::UnknownArchive {
+            path: source_name.to_string(),
+        }),
+    }
+}
+
+/// Ruby `Extractor#extract_inner`: the decompressed data is extracted
+/// again when its format has an extractor, or written raw under the
+/// source's basename minus its last extension.
+fn extract_inner(
+    data: &[u8],
+    source_name: &str,
+    depth: usize,
+    out: &mut Vec<ExtractedFile>,
+) -> Result<()> {
+    match detect_bytes(data) {
+        Some("gzip") | Some("xz") | Some("zip") | Some("tar") | Some("cpio") | Some("xar")
+        | Some("ole") | Some("rpm") | Some("cab") | Some("exe") => {
+            extract_once(data, source_name, depth, out)
+        }
         _ => {
+            let base = source_name.rsplit_once('.').map_or(source_name, |(b, _)| b);
             out.push(ExtractedFile {
-                path: prefix.to_string(),
+                path: base.to_string(),
                 content: data.to_vec(),
             });
+            Ok(())
         }
     }
-    Ok(())
 }
 
 /// Reject path traversal and absolute components; join with `/`.
-fn join_path(prefix: &str, name: &str) -> Option<String> {
+fn join_path(name: &str) -> Option<String> {
     let name = name.replace('\\', "/");
     if name.starts_with('/') || name.split('/').any(|seg| seg == "..") || name.contains(':') {
         return None;
     }
-    Some(if prefix.is_empty() {
-        name
-    } else {
-        format!("{prefix}/{name}")
-    })
+    Some(name)
 }
 
 fn is_dir_entry(kind: &omnizip_archive_core::EntryKind) -> bool {
     kind == &omnizip_archive_core::EntryKind::Directory
 }
 
-fn extract_zip(
-    data: &[u8],
-    prefix: &str,
-    depth: usize,
+fn extract_entries<R: omnizip_archive_core::ArchiveReader>(
+    mut reader: R,
     out: &mut Vec<ExtractedFile>,
 ) -> Result<()> {
-    let mut reader = omnizip_zip::ZipReader::from_bytes(data)?;
     let entries = omnizip_archive_core::ArchiveReader::entries(&mut reader)?;
     for (i, entry) in entries.iter().enumerate() {
         if is_dir_entry(&entry.kind) {
             continue;
         }
-        let Some(full) = join_path(prefix, &entry.name) else {
+        let Some(full) = join_path(&entry.name) else {
             continue;
         };
         let content = omnizip_archive_core::ArchiveReader::read_entry(&mut reader, i)?;
-        dispatch_entry(&full, &content, depth, out)?;
+        out.push(ExtractedFile {
+            path: full,
+            content,
+        });
     }
     Ok(())
 }
 
-fn extract_tar(
-    data: &[u8],
-    prefix: &str,
-    depth: usize,
-    out: &mut Vec<ExtractedFile>,
-) -> Result<()> {
-    let mut reader = omnizip_tar::TarReader::from_bytes(data)?;
-    let entries = omnizip_archive_core::ArchiveReader::entries(&mut reader)?;
-    for (i, entry) in entries.iter().enumerate() {
-        if is_dir_entry(&entry.kind) {
-            continue;
-        }
-        let Some(full) = join_path(prefix, &entry.name) else {
+fn extract_ole(data: &[u8], out: &mut Vec<ExtractedFile>) -> Result<()> {
+    let reader = omnizip_ole::reader::OleReader::from_bytes(data)?;
+    for (name, _is_dir, _size) in reader.stream_paths() {
+        let content = reader.read_stream(&name)?;
+        let Some(full) = join_path(name.trim_start_matches('/')) else {
             continue;
         };
-        let content = omnizip_archive_core::ArchiveReader::read_entry(&mut reader, i)?;
-        dispatch_entry(&full, &content, depth, out)?;
+        out.push(ExtractedFile {
+            path: full,
+            content,
+        });
     }
     Ok(())
 }
 
-fn extract_gzip(
-    data: &[u8],
-    prefix: &str,
-    depth: usize,
-    out: &mut Vec<ExtractedFile>,
-) -> Result<()> {
-    let mut decoder = flate2::read::MultiGzDecoder::new(data);
-    let mut inner = Vec::new();
-    std::io::Read::read_to_end(&mut decoder, &mut inner)?;
-    // The inflated content replaces the .gz file in the tree.
-    let inner_prefix = prefix.strip_suffix(".gz").unwrap_or(prefix);
-    extract_recursive(&inner, inner_prefix, depth + 1, out)
+/// Ruby `RpmExtractor`: the raw payload under
+/// `{basename}.{payloadformat}.{compression_ext}` (defaults cpio/gz;
+/// "gzip" compresses to the "gz" extension).
+fn extract_rpm(data: &[u8], source_name: &str, out: &mut Vec<ExtractedFile>) -> Result<()> {
+    let reader = omnizip_rpm::reader::RpmReader::from_bytes(data)?;
+    let base = source_name.rsplit_once('.').map_or(source_name, |(b, _)| b);
+    let compressor = reader.payload_compressor();
+    let ext = if compressor == "gzip" {
+        "gz"
+    } else {
+        compressor.as_str()
+    };
+    out.push(ExtractedFile {
+        path: format!("{base}.cpio.{ext}"),
+        content: reader.raw_payload().to_vec(),
+    });
+    Ok(())
 }
 
-fn extract_cab(
-    data: &[u8],
-    prefix: &str,
-    depth: usize,
-    out: &mut Vec<ExtractedFile>,
-) -> Result<()> {
-    let cabinet = cabriolet::Cabinet::parse(data.to_vec()).map_err(|e| {
-        Error::Io(std::io::Error::new(
-            std::io::ErrorKind::InvalidData,
-            format!("cab: {e}"),
-        ))
-    })?;
+/// Ruby `CabExtractor`: search for an embedded cabinet first
+/// (self-extracting archives), then parse directly.
+fn extract_cab_data(data: &[u8], out: &mut Vec<ExtractedFile>) -> Result<()> {
+    let mut cabinets = cabriolet::Cabinet::search(data);
+    if cabinets.is_empty() {
+        cabinets.push(cabriolet::Cabinet::parse(data.to_vec()).map_err(cab_error)?);
+    }
+    for cabinet in &cabinets {
+        extract_cabinet(cabinet, out)?;
+    }
+    Ok(())
+}
+
+/// Cabinet SFX: extract the embedded cabinets (the Ruby cab fallback
+/// for self-extracting executables). Genuine 7z archives have no Rust
+/// decoder yet and surface as unknown archives.
+fn extract_sfx(data: &[u8], out: &mut Vec<ExtractedFile>) -> Result<()> {
+    let cabinets = cabriolet::Cabinet::search(data);
+    if cabinets.is_empty() {
+        return Err(Error::UnknownArchive {
+            path: "embedded cabinet".to_string(),
+        });
+    }
+    for cabinet in &cabinets {
+        extract_cabinet(cabinet, out)?;
+    }
+    Ok(())
+}
+
+fn extract_cabinet(cabinet: &cabriolet::Cabinet, out: &mut Vec<ExtractedFile>) -> Result<()> {
     for folder_idx in 0..cabinet.folders.len() {
         let stream = cabinet.folder_stream(folder_idx).map_err(cab_error)?;
         for file in cabinet
             .files
             .iter()
-            .filter(|f| usize::from(f.folder_index) == folder_idx)
+            // Resolved folder links: continuation files land in the
+            // folder their member cabinet points at.
+            .filter(|f| usize::from(f.folder) == folder_idx)
         {
-            let Some(full) = join_path(prefix, file.name.replace('\\', "/").as_str()) else {
+            let Some(full) = join_path(&file.name) else {
                 continue;
             };
             let start = usize::try_from(file.folder_offset).unwrap_or(usize::MAX);
             let size = usize::try_from(file.size).unwrap_or(0);
+            // Continuation files carry their full declared size but only
+            // their member-local slice of data lives in this cabinet.
             let Some(content) = stream
                 .get(start..start.saturating_add(size))
-                .map(|s| s.to_vec())
+                .map(<[u8]>::to_vec)
             else {
                 continue;
             };
-            dispatch_entry(&full, &content, depth, out)?;
+            out.push(ExtractedFile {
+                path: full,
+                content,
+            });
         }
-    }
-    Ok(())
-}
-
-fn extract_ole(
-    data: &[u8],
-    prefix: &str,
-    depth: usize,
-    out: &mut Vec<ExtractedFile>,
-) -> Result<()> {
-    let reader = omnizip_ole::reader::OleReader::from_bytes(data)?;
-    for (name, _is_dir, _size) in reader.stream_paths() {
-        let content = reader.read_stream(&name)?;
-        let Some(full) = join_path(prefix, name.trim_start_matches('/')) else {
-            continue;
-        };
-        dispatch_entry(&full, &content, depth, out)?;
     }
     Ok(())
 }
@@ -181,23 +241,4 @@ fn cab_error(e: impl std::fmt::Display) -> Error {
         std::io::ErrorKind::InvalidData,
         format!("cab: {e}"),
     ))
-}
-
-fn dispatch_entry(
-    full: &str,
-    content: &[u8],
-    depth: usize,
-    out: &mut Vec<ExtractedFile>,
-) -> Result<()> {
-    if detect_bytes(content).is_some() {
-        // Nested archive: its contents replace the archive entry.
-        let nested_prefix = format!("{full}.dir");
-        extract_recursive(content, &nested_prefix, depth + 1, out)?;
-    } else {
-        out.push(ExtractedFile {
-            path: full.to_string(),
-            content: content.to_vec(),
-        });
-    }
-    Ok(())
 }

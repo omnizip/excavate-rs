@@ -112,8 +112,12 @@ dependencies = [
  "cabriolet",
  "flate2",
  "omnizip-archive-core",
+ "omnizip-cpio",
+ "omnizip-lzma",
  "omnizip-ole",
+ "omnizip-rpm",
  "omnizip-tar",
+ "omnizip-xar",
  "omnizip-zip",
  "serde_yaml",
  "sha2",
@@ -197,6 +201,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "memchr"
+version = "2.8.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
+
+[[package]]
 name = "miniz_oxide"
 version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -240,6 +250,15 @@ name = "omnizip-codecs"
 version = "0.21.118"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d940ebc9d2406f4c55c784e2e437abd4164339eefedd9cf908166de60c864b05"
+
+[[package]]
+name = "omnizip-cpio"
+version = "0.21.118"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "babc29160867372f297438417d701d90c77d22ce341e2ae24c1f20e681ecc88e"
+dependencies = [
+ "omnizip-archive-core",
+]
 
 [[package]]
 name = "omnizip-crypto"
@@ -297,12 +316,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "omnizip-rpm"
+version = "0.21.118"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7438077663cde5f65ee3a87374488a88895b96bf9d33d956b92bc9c263c16122"
+dependencies = [
+ "omnizip-archive-core",
+ "omnizip-cpio",
+ "omnizip-crypto",
+ "omnizip-lzma",
+ "omnizip-zstd",
+]
+
+[[package]]
 name = "omnizip-tar"
 version = "0.21.118"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a1d4a06e6f48bd18c06971049084ec0c130d6ee6db9676eadba7b204f44ac1e1"
 dependencies = [
  "omnizip-archive-core",
+]
+
+[[package]]
+name = "omnizip-xar"
+version = "0.21.118"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "074519bf7a9898f5cf93f6a4a01846266910308aa6e1b46650607048e5adfef0"
+dependencies = [
+ "omnizip-archive-core",
+ "omnizip-crypto",
+ "omnizip-libdeflate",
+ "quick-xml",
 ]
 
 [[package]]
@@ -344,6 +388,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"
 dependencies = [
  "unicode-ident",
+]
+
+[[package]]
+name = "quick-xml"
+version = "0.41.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e660451e55124f798a69a5af3f49ccfbefbd41910eefd25caf2393e1f3473ec1"
+dependencies = [
+ "memchr",
 ]
 
 [[package]]
