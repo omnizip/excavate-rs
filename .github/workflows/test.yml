@@ -17,6 +17,10 @@ jobs:
         with:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
+      - name: Clone the testsuite corpus
+        run: git clone --depth 1 https://github.com/omnizip/excavate-testsuite ../excavate-testsuite
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+        env:
+          EXCAVATE_TESTSUITE_DIR: ${{ github.workspace }}/../excavate-testsuite
