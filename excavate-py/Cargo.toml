@@ -16,7 +16,7 @@ crate-type = ["cdylib", "rlib"]
 default = []
 # Gate the extension-module link so `cargo test` can run against the
 # plain interpreter; maturin/wheel builds pass --features extension-module.
-extension-module = ["pyo3/extension-module"]
+extension-module = ["pyo3/extension-module", "pyo3/abi3-py310"]
 
 [dependencies]
 pyo3 = "0.30"

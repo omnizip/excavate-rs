@@ -1,0 +1,61 @@
+name: Wheels
+
+# maturin-built abi3 wheels for the supported platforms, uploaded as
+# workflow artifacts. Publishing to PyPI stays a separate, owner-gated
+# step (trusted publishing), mirroring the ruby-native-gem doctrine.
+
+on:
+  workflow_dispatch:
+  workflow_call:
+  pull_request:
+    paths:
+      - 'excavate-py/pyproject.toml'
+      - 'excavate-py/src/**'
+      - 'excavate-py/python/**'
+      - '.github/workflows/wheels.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+          - os: macos-15
+            target: aarch64-apple-darwin
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+          - os: windows-2025
+            target: x86_64-pc-windows-msvc
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.target }}
+          working-directory: excavate-py
+          args: --release --out ../dist --find-interpreter
+          manylinux: auto
+          sccache: true
+      - name: Smoke the built wheel
+        shell: bash
+        run: |
+          python -m pip install --force-reinstall ../dist/*.whl
+          python - <<'PY'
+          import excavate
+          print("wheel smoke ok:", excavate.__name__)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheels-${{ matrix.target }}
+          path: dist/*.whl
+          if-no-files-found: error
