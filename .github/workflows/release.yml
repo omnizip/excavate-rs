@@ -99,7 +99,15 @@ jobs:
             fi
           fi
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            if [ "${{ inputs.bump_type }}" != "skip" ]; then
+            if [ "${{ inputs.bump_type }}" = "skip" ]; then
+              # skip = release the EXISTING version: force the publish
+              # path for the current version.rb.
+              VERSION=$(grep "VERSION =" lib/*/version.rb 2>/dev/null | head -1 | sed 's/.*"\([^"]*\)".*/\1/')
+              echo "release=true" >> $GITHUB_OUTPUT
+              echo "version=$VERSION" >> $GITHUB_OUTPUT
+              echo "tag=v$VERSION" >> $GITHUB_OUTPUT
+              echo "sha=$(git rev-parse HEAD)" >> $GITHUB_OUTPUT
+            else
               # Dispatched bumps are handled by the bump job below; the
               # publish jobs of THIS run skip (release=false).
               echo "release=false" >> $GITHUB_OUTPUT
