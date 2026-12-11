@@ -1,0 +1,19 @@
+[package]
+name = "cabriolet"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/omnizip/excavate-rs"
+homepage = "https://github.com/omnizip/excavate-rs"
+authors = ["Ribose Inc."]
+description = "Vendored engine for the excavate_ruby native gem"
+
+[dependencies]
+thiserror = "1"
+
+[dev-dependencies]
+serde_yaml = "0.9"
+sha2 = "0.10"
+base64 = "0.22"
+

@@ -57,6 +57,8 @@ def engine_sync
     File.write(path, text)
   end)
 
+  # The cabriolet engine ships committed (the CI checkout has no
+  # sibling cabriolet-rs); refresh it only when the sibling exists.
   sync_engine.call("../../cabriolet-rs/cabriolet", "cabriolet", ->(path) { de_space.call(path) })
 end
 
