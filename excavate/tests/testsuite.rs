@@ -162,20 +162,11 @@ fn run_extract_case(
     }
 }
 
-/// Cases the walker cannot extract yet, with the crate-level gap that
-/// owns each. They are run and their outcome is printed (prefixed GAP)
-/// but they do not fail the gate until the underlying crate ships the
-/// missing support; see the omnizip-rs issues.
-const KNOWN_GAPS: &[(&str, &str)] = &[
-    (
-        "archives.fonts_7z_with_bcj.extract.0001",
-        "registry omnizip-sevenzip 0.21.118 predates BCJ2 (omnizip-rs#759); bump when it publishes",
-    ),
-    (
-        "archives.fonts_old.extract.0001",
-        "registry omnizip-cpio 0.21.118 predates old-format odc (omnizip-rs#759); bump when it publishes",
-    ),
-];
+/// Cases the walker cannot extract yet are tracked as test failures
+/// directly: with omnizip 0.21.119 (BCJ2 sevenzip folders, old-format
+/// cpio from omnizip-rs#759) there are no known gaps. Reintroduce an
+/// explicit gap list only when a corpus case regresses on a missing
+/// crate capability.
 
 #[test]
 fn conformance_all_extract_cases() {
@@ -186,7 +177,6 @@ fn conformance_all_extract_cases() {
     }
     let fixtures = fixtures_dir();
     let mut ran = 0usize;
-    let mut gaps = 0usize;
     let mut failed = Vec::new();
     let mut paths: Vec<PathBuf> = std::fs::read_dir(&tests)
         .expect("tests dir")
@@ -219,17 +209,10 @@ fn conformance_all_extract_cases() {
             let before = failed.len();
             run_extract_case(&id, fixture, &data, expect, &mut failed);
             ran += 1;
-            if failed.len() > before {
-                if let Some((_, reason)) = KNOWN_GAPS.iter().find(|(gap, _)| gap == &id) {
-                    failed.truncate(before);
-                    gaps += 1;
-                    eprintln!("  GAP {id}: {reason}");
-                }
-            }
         }
     }
     eprintln!(
-        "conformance: {ran} extract cases ran, {} failed, {gaps} known gaps",
+        "conformance: {ran} extract cases ran, {} failed",
         failed.len()
     );
     for f in &failed {
