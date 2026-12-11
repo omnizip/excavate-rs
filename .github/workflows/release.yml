@@ -102,7 +102,7 @@ jobs:
             if [ "${{ inputs.bump_type }}" = "skip" ]; then
               # skip = release the EXISTING version: force the publish
               # path for the current version.rb.
-              VERSION=$(grep "VERSION =" lib/*/version.rb 2>/dev/null | head -1 | sed 's/.*"\([^"]*\)".*/\1/')
+              VERSION=$(grep "VERSION =" excavate-ruby/lib/excavate_ruby/version.rb | sed 's/.*"\([^"]*\)".*/\1/')
               echo "release=true" >> $GITHUB_OUTPUT
               echo "version=$VERSION" >> $GITHUB_OUTPUT
               echo "tag=v$VERSION" >> $GITHUB_OUTPUT
