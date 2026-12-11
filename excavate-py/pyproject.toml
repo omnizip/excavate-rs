@@ -3,7 +3,7 @@ requires = ["maturin>=1.5,<2"]
 build-backend = "maturin"
 
 [project]
-name = "excavate"
+name = "excavate-rs"
 version = "0.1.0"
 description = "Single-level nested-archive extraction (zip/tar/gzip/xz/cpio/rpm/xar/OLE/CAB/7z) backed by the Rust excavate engine"
 requires-python = ">=3.10"
