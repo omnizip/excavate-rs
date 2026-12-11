@@ -139,7 +139,7 @@ jobs:
           git config user.name "${GITHUB_ACTOR}"
           git config user.email "${GITHUB_ACTOR}@users.noreply.github.com"
           git checkout -b "$BRANCH"
-          cd cabriolet-ruby
+          cd excavate-ruby
           gem bump --version "$VERSION_ARG" --no-commit
           cd ..
           git add excavate-ruby/lib/excavate_ruby/version.rb
