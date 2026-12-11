@@ -27,18 +27,8 @@ jobs:
       - run: cargo test --workspace
         env:
           EXCAVATE_TESTSUITE_DIR: ${{ github.workspace }}/../excavate-testsuite
-      - name: Ruby smoke (magnus extension, gem flow)
-        run: |
-          gem install rb_sys rake-compiler --no-document
-          cd excavate-ruby
-          rake compile
-          ruby -I lib -e '
-            require "excavate_ruby"
-            raise "Excavate::Native missing" unless defined?(Excavate::Native)
-            files = Excavate::Native.extract(File.binread("../fixtures/hello.zip"), "hello.zip")
-            raise "extract wrong" unless files.length == 2
-            puts "ruby smoke: #{files.length} files extracted"
-          '
+      # The Ruby consumer (magnus ext) now lives inside omnizip/excavate
+      # and runs its own CI there; this repo's Ruby-facing surface is gone.
       - name: Python smoke (PyO3 extension)
         run: |
           cargo build -p excavate-py --features extension-module
