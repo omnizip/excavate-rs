@@ -1,6 +1,5 @@
 [workspace]
 members = ["excavate", "excavate-py", "excavate-wasm"]
-exclude = ["excavate-ruby"]
 resolver = "2"
 
 [workspace.package]
