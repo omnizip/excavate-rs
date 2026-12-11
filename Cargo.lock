@@ -37,6 +37,7 @@ checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
 [[package]]
 name = "cabriolet"
 version = "0.1.0"
+source = "git+https://github.com/omnizip/cabriolet-rs#e881b7ad1e76979e554f35b98991c272b2e400a9"
 dependencies = [
  "thiserror",
 ]
@@ -248,6 +249,7 @@ dependencies = [
 [[package]]
 name = "omnizip-archive-core"
 version = "0.21.118"
+source = "git+https://github.com/omnizip/omnizip-rs?branch=feat/bcj2-sevenzip#2dc624a2ecf45b355b9c7068e1d024606f563096"
 dependencies = [
  "omnizip-bzip2",
  "omnizip-libdeflate",
@@ -257,6 +259,7 @@ dependencies = [
 [[package]]
 name = "omnizip-bzip2"
 version = "0.21.118"
+source = "git+https://github.com/omnizip/omnizip-rs?branch=feat/bcj2-sevenzip#2dc624a2ecf45b355b9c7068e1d024606f563096"
 dependencies = [
  "omnizip-codecs",
 ]
@@ -264,6 +267,7 @@ dependencies = [
 [[package]]
 name = "omnizip-checksum"
 version = "0.21.118"
+source = "git+https://github.com/omnizip/omnizip-rs?branch=feat/bcj2-sevenzip#2dc624a2ecf45b355b9c7068e1d024606f563096"
 dependencies = [
  "omnizip-codecs",
 ]
@@ -271,10 +275,12 @@ dependencies = [
 [[package]]
 name = "omnizip-codecs"
 version = "0.21.118"
+source = "git+https://github.com/omnizip/omnizip-rs?branch=feat/bcj2-sevenzip#2dc624a2ecf45b355b9c7068e1d024606f563096"
 
 [[package]]
 name = "omnizip-cpio"
 version = "0.21.118"
+source = "git+https://github.com/omnizip/omnizip-rs?branch=feat/bcj2-sevenzip#2dc624a2ecf45b355b9c7068e1d024606f563096"
 dependencies = [
  "omnizip-archive-core",
 ]
@@ -282,6 +288,7 @@ dependencies = [
 [[package]]
 name = "omnizip-crypto"
 version = "0.21.118"
+source = "git+https://github.com/omnizip/omnizip-rs?branch=feat/bcj2-sevenzip#2dc624a2ecf45b355b9c7068e1d024606f563096"
 dependencies = [
  "aes",
  "ctr",
@@ -296,6 +303,7 @@ dependencies = [
 [[package]]
 name = "omnizip-filters"
 version = "0.21.118"
+source = "git+https://github.com/omnizip/omnizip-rs?branch=feat/bcj2-sevenzip#2dc624a2ecf45b355b9c7068e1d024606f563096"
 dependencies = [
  "omnizip-codecs",
 ]
@@ -303,6 +311,7 @@ dependencies = [
 [[package]]
 name = "omnizip-libdeflate"
 version = "0.21.118"
+source = "git+https://github.com/omnizip/omnizip-rs?branch=feat/bcj2-sevenzip#2dc624a2ecf45b355b9c7068e1d024606f563096"
 dependencies = [
  "omnizip-codecs",
 ]
@@ -310,6 +319,7 @@ dependencies = [
 [[package]]
 name = "omnizip-lzma"
 version = "0.21.118"
+source = "git+https://github.com/omnizip/omnizip-rs?branch=feat/bcj2-sevenzip#2dc624a2ecf45b355b9c7068e1d024606f563096"
 dependencies = [
  "omnizip-checksum",
  "omnizip-codecs",
@@ -320,6 +330,7 @@ dependencies = [
 [[package]]
 name = "omnizip-ole"
 version = "0.21.118"
+source = "git+https://github.com/omnizip/omnizip-rs?branch=feat/bcj2-sevenzip#2dc624a2ecf45b355b9c7068e1d024606f563096"
 dependencies = [
  "omnizip-archive-core",
 ]
@@ -327,6 +338,7 @@ dependencies = [
 [[package]]
 name = "omnizip-rpm"
 version = "0.21.118"
+source = "git+https://github.com/omnizip/omnizip-rs?branch=feat/bcj2-sevenzip#2dc624a2ecf45b355b9c7068e1d024606f563096"
 dependencies = [
  "omnizip-archive-core",
  "omnizip-cpio",
@@ -338,6 +350,7 @@ dependencies = [
 [[package]]
 name = "omnizip-sevenzip"
 version = "0.21.118"
+source = "git+https://github.com/omnizip/omnizip-rs?branch=feat/bcj2-sevenzip#2dc624a2ecf45b355b9c7068e1d024606f563096"
 dependencies = [
  "omnizip-archive-core",
  "omnizip-bzip2",
@@ -350,6 +363,7 @@ dependencies = [
 [[package]]
 name = "omnizip-tar"
 version = "0.21.118"
+source = "git+https://github.com/omnizip/omnizip-rs?branch=feat/bcj2-sevenzip#2dc624a2ecf45b355b9c7068e1d024606f563096"
 dependencies = [
  "omnizip-archive-core",
 ]
@@ -357,6 +371,7 @@ dependencies = [
 [[package]]
 name = "omnizip-xar"
 version = "0.21.118"
+source = "git+https://github.com/omnizip/omnizip-rs?branch=feat/bcj2-sevenzip#2dc624a2ecf45b355b9c7068e1d024606f563096"
 dependencies = [
  "omnizip-archive-core",
  "omnizip-crypto",
@@ -367,6 +382,7 @@ dependencies = [
 [[package]]
 name = "omnizip-zip"
 version = "0.21.118"
+source = "git+https://github.com/omnizip/omnizip-rs?branch=feat/bcj2-sevenzip#2dc624a2ecf45b355b9c7068e1d024606f563096"
 dependencies = [
  "omnizip-archive-core",
  "omnizip-bzip2",
@@ -378,6 +394,7 @@ dependencies = [
 [[package]]
 name = "omnizip-zstd"
 version = "0.21.118"
+source = "git+https://github.com/omnizip/omnizip-rs?branch=feat/bcj2-sevenzip#2dc624a2ecf45b355b9c7068e1d024606f563096"
 dependencies = [
  "omnizip-codecs",
 ]
