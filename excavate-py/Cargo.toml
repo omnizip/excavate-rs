@@ -21,7 +21,8 @@ extension-module = ["pyo3/extension-module", "pyo3/abi3-py310"]
 [dependencies]
 pyo3 = "0.30"
 
-[dependencies.excavate]
+[dependencies.excavate-rs]
+version = "0.1.0"
 path = "../excavate"
 
 [lints]

@@ -52,14 +52,11 @@ def engine_sync
       name = line[/^omnizip-[a-z-]+/]
       "#{name} = { version = \"0.21.118\", default-features = false }"
     }
-    text.sub!(%r{\n\[dependencies\.cabriolet\]\ngit = "https://github\.com/omnizip/cabriolet-rs"\n},
-              "\n[dependencies.cabriolet]\npath = \"../cabriolet\"\n")
     File.write(path, text)
   end)
 
   # The cabriolet engine ships committed (the CI checkout has no
   # sibling cabriolet-rs); refresh it only when the sibling exists.
-  sync_engine.call("../../cabriolet-rs/cabriolet", "cabriolet", ->(path) { de_space.call(path) })
 end
 
 engine_sync

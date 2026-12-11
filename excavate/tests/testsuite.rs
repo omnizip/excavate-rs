@@ -166,7 +166,16 @@ fn run_extract_case(
 /// owns each. They are run and their outcome is printed (prefixed GAP)
 /// but they do not fail the gate until the underlying crate ships the
 /// missing support; see the omnizip-rs issues.
-const KNOWN_GAPS: &[(&str, &str)] = &[];
+const KNOWN_GAPS: &[(&str, &str)] = &[
+    (
+        "archives.fonts_7z_with_bcj.extract.0001",
+        "registry omnizip-sevenzip 0.21.118 predates BCJ2 (omnizip-rs#759); bump when it publishes",
+    ),
+    (
+        "archives.fonts_old.extract.0001",
+        "registry omnizip-cpio 0.21.118 predates old-format odc (omnizip-rs#759); bump when it publishes",
+    ),
+];
 
 #[test]
 fn conformance_all_extract_cases() {

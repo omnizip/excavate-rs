@@ -11,4 +11,4 @@ crate-type = ["cdylib"]
 
 [dependencies]
 magnus = { version = "0.9", features = ["bytes"] }
-excavate = { path = "../excavate" }
+excavate-rs = { version = "0.1.0", path = "../excavate" }

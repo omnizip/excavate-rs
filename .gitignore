@@ -8,3 +8,4 @@ excavate-ruby/tmp/
 excavate-ruby/lib/excavate_ruby/excavate_ruby.so
 excavate-ruby/lib/excavate_ruby/excavate_ruby.bundle
 pkg/
+excavate-ruby/ext/cabriolet/
