@@ -1,11 +1,10 @@
 //! Magnus binding: the excavate single-level extraction as a native
-//! Ruby extension. `require "excavate_ruby"` defines the `Excavate`
-//! module: detect an archive's format, or extract one level deep into
+//! Ruby extension. `require "excavate_ruby"` defines `Excavate::Native`: detect an archive's format, or extract one level deep into
 //! an array of `[path, binary content]` pairs (nested archive entries
 //! stay raw leaf files, matching the Ruby excavate `extract` flow).
 
 use excavate::walker::ExtractedFile;
-use magnus::{function, Error, RArray, RString, Ruby};
+use magnus::{function, prelude::*, Error, RArray, RString, Ruby};
 
 fn error(err: impl std::fmt::Display) -> Error {
     let ruby = Ruby::get().expect("Ruby VM available in extension calls");
@@ -37,7 +36,10 @@ fn extract(data: RString, source_name: String) -> Result<RArray, Error> {
 
 #[magnus::init]
 fn init(ruby: &Ruby) -> Result<(), Error> {
-    let module = ruby.define_module("Excavate")?;
+    // Idempotent: when the Ruby excavate gem has already defined the
+    // module, the native surface lands under it as Excavate::Native.
+    let parent = ruby.define_module("Excavate")?;
+    let module = parent.define_module("Native")?;
     module.define_module_function("detect", function!(detect, 1))?;
     module.define_module_function("extract", function!(extract, 2))?;
     Ok(())

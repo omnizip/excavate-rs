@@ -1,0 +1,235 @@
+---
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump_type:
+        description: "Version bump type (use 'skip' to release the existing version)"
+        required: true
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+          - pre
+          - rc
+          - beta
+          - alpha
+          - custom
+          - skip
+        default: "patch"
+      custom_version:
+        description: "Custom version (only used when bump_type is 'custom')"
+        required: false
+        type: string
+      draft:
+        description: "Create as draft release"
+        required: false
+        type: boolean
+        default: false
+  # Auto-release: a version bump landing on main IS the release
+  # decision — ship it (the parsanol-ruby pattern). Releases go through
+  # dispatch or this trigger; no tag trigger.
+  push:
+    branches:
+      - main
+    paths:
+      - "excavate-ruby/lib/excavate_ruby/version.rb"
+
+# ONE release at a time — fixed group so a push-triggered run and a
+# manual dispatch serialize; a duplicate QUEUES behind an in-flight
+# publish instead of cancelling it (the parsanol 1.9.359 lesson).
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  id-token: write
+  pull-requests: write
+
+jobs:
+  prepare-version:
+    name: Prepare version
+    runs-on: ubuntu-22.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      sha: ${{ steps.version.outputs.sha }}
+      release: ${{ steps.version.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+
+      - name: Prepare version
+        id: version
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euxo pipefail
+          LAST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "none")
+          if [ "$LAST_TAG" = "none" ]; then
+            COMMIT_MSG=$(git log -1 --pretty=%B)
+            if echo "$COMMIT_MSG" | grep -q "Bump version to"; then
+              VERSION=$(grep "VERSION =" excavate-ruby/lib/excavate_ruby/version.rb | sed 's/.*"\([^"]*\)".*/\1/')
+              echo "release=true" >> $GITHUB_OUTPUT
+              echo "version=$VERSION" >> $GITHUB_OUTPUT
+              echo "tag=v$VERSION" >> $GITHUB_OUTPUT
+              echo "sha=$(git rev-parse HEAD)" >> $GITHUB_OUTPUT
+            else
+              echo "release=false" >> $GITHUB_OUTPUT
+            fi
+          else
+            # Compare the version file against the last tag.
+            VERSION=$(grep "VERSION =" excavate-ruby/lib/excavate_ruby/version.rb | sed 's/.*"\([^"]*\)".*/\1/')
+            LAST_VERSION="${LAST_TAG#v}"
+            if [ "v$VERSION" != "$LAST_TAG" ] && git merge-base --is-ancestor "$LAST_TAG" HEAD 2>/dev/null; then
+              echo "release=true" >> $GITHUB_OUTPUT
+              echo "version=$VERSION" >> $GITHUB_OUTPUT
+              echo "tag=v$VERSION" >> $GITHUB_OUTPUT
+              echo "sha=$(git rev-parse HEAD)" >> $GITHUB_OUTPUT
+            else
+              echo "release=false" >> $GITHUB_OUTPUT
+            fi
+          fi
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            if [ "${{ inputs.bump_type }}" != "skip" ]; then
+              # Dispatched bumps are handled by the bump job below; the
+              # publish jobs of THIS run skip (release=false).
+              echo "release=false" >> $GITHUB_OUTPUT
+            fi
+          fi
+
+  bump:
+    name: Open the version-bump PR
+    if: github.event_name == 'workflow_dispatch' && inputs.bump_type != 'skip'
+    needs: prepare-version
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+
+      - run: gem install gem-release --no-document
+
+      - name: Bump and open the PR
+        env:
+          GITHUB_TOKEN: ${{ secrets.OMNIZIP_CI_PAT_TOKEN }}
+        run: |
+          set -euxo pipefail
+          if [ "${{ inputs.bump_type }}" = "custom" ]; then
+            VERSION_ARG="${{ inputs.custom_version }}"
+          else
+            VERSION_ARG="${{ inputs.bump_type }}"
+          fi
+          BRANCH="release/bump-$VERSION_ARG-$(date +%s)"
+          git config user.name "${GITHUB_ACTOR}"
+          git config user.email "${GITHUB_ACTOR}@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          cd cabriolet-ruby
+          gem bump --version "$VERSION_ARG" --no-commit
+          cd ..
+          git add excavate-ruby/lib/excavate_ruby/version.rb
+          git commit -m "Bump excavate_ruby to $(grep 'VERSION =' excavate-ruby/lib/excavate_ruby/version.rb | sed 's/.*\"\([^\"]*\)\".*/\1/')"
+          git push origin "$BRANCH"
+          {
+            echo "Version bump to ${VERSION_ARG} for release."
+            echo ""
+            echo "Merging publishes: the merge triggers the release workflow's push path, which tags this commit and builds the platform gems."
+          } > /tmp/bump-pr-body.md
+          PR_URL=$(gh pr create --title "Release: bump excavate_ruby to ${VERSION_ARG}" \
+            --body-file /tmp/bump-pr-body.md --head "$BRANCH")
+          echo "Bump PR: $PR_URL (auto-merge enabled; waiting for CI + merge)"
+          gh pr merge --auto --squash "$PR_URL" || true
+
+  build-gems:
+    name: Build the platform gems
+    needs: prepare-version
+    if: needs.prepare-version.outputs.release == 'true' || inputs.draft == true
+    uses: ./.github/workflows/gem-build.yml
+
+  publish:
+    name: Publish
+    needs: [prepare-version, build-gems]
+    if: needs.prepare-version.outputs.release == 'true'
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare-version.outputs.sha }}
+          fetch-depth: 0
+
+      - uses: oxidize-rb/actions/setup-ruby-and-rust@v1
+        with:
+          ruby-version: "3.4"
+          bundler-cache: true
+          cargo-cache: true
+          cache-version: v2
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: cross-gem-*
+          merge-multiple: true
+          path: pkg/
+
+      - name: Package source gem
+        run: bundle exec rake gem:native:any
+
+      - name: List built gems
+        run: ls -la pkg/
+
+      - name: Configure RubyGems credentials for Trusted Publishing
+        uses: rubygems/configure-rubygems-credentials@v1
+
+      - name: Push gems
+        working-directory: pkg/
+        run: |
+          set +e
+          final_exit=0
+          for i in excavate_ruby-*.gem; do
+            [ -f "$i" ] || continue
+            echo "Pushing $i..."
+            gem push "$i" 2>&1 | tee push.out
+            gemerr=${PIPESTATUS[0]}
+            if [ "$gemerr" -ne 0 ]; then
+              if ! grep -q "Repushing of gem" push.out; then
+                echo "::error::Failed to push $i (exit code: $gemerr)"
+                final_exit=$gemerr
+              else
+                echo "Gem already pushed, continuing..."
+              fi
+            fi
+          done
+          exit $final_exit
+
+      - name: Tag the released commit
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git tag "v${{ needs.prepare-version.outputs.version }}" ${{ needs.prepare-version.outputs.sha }}
+          git push origin "v${{ needs.prepare-version.outputs.version }}"
+
+      - name: Create GitHub release
+        uses: ncipollo/release-action@v1
+        with:
+          tag: ${{ needs.prepare-version.outputs.tag }}
+          allowUpdates: true
+          generateReleaseNotes: true
+          draft: ${{ inputs.draft == true || inputs.draft == 'true' }}
+          omitBodyDuringUpdate: true
+          omitNameDuringUpdate: true
+          skipIfReleaseExists: true
+          prerelease: ${{ contains(needs.prepare-version.outputs.version, 'rc') || contains(needs.prepare-version.outputs.version, 'pre') || contains(needs.prepare-version.outputs.version, 'beta') || contains(needs.prepare-version.outputs.version, 'alpha') }}

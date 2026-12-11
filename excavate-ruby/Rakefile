@@ -1,0 +1,86 @@
+# frozen_string_literal: true
+
+require "bundler/gem_tasks"
+require "fileutils"
+
+# The ext workspace's cargo metadata resolves the engines' path deps at
+# LOAD time, so the vendored copies must exist before
+# RbSys::ExtensionTask is defined. The rs workspace crates stay the
+# source of truth; this materializes them for the self-contained gem
+# build. The excavate manifest is rewritten from git deps to the
+# registry versions the installed gem can resolve (BCJ2 7z SFX support
+# lands with the omnizip-rs branch publish; see the TODO program).
+def engine_sync
+  gem_root = __dir__
+  ext = File.join(gem_root, "ext")
+
+  sync_engine = lambda do |src_rel, dst_name, rewrite|
+    src = File.expand_path(src_rel, gem_root)
+    dst = File.join(ext, dst_name)
+    # Inside cross-build containers the synced copies are already part
+    # of the mounted tree; the rs workspaces are not.
+    return unless File.directory?(src)
+
+    FileUtils.rm_rf(dst)
+    FileUtils.cp_r(src, dst)
+    FileUtils.rm_rf(File.join(dst, "target"))
+    rewrite.call(File.join(dst, "Cargo.toml"))
+  end
+
+  de_space = lambda do |path|
+    text = File.read(path)
+    text.gsub!(%r{^version\.workspace = true$}, 'version = "0.1.0"')
+    text.gsub!(%r{^edition\.workspace = true$}, 'edition = "2021"')
+    text.gsub!(%r{^rust-version\.workspace = true$}, 'rust-version = "1.75"')
+    text.gsub!(%r{^license\.workspace = true$}, 'license = "MIT OR Apache-2.0"')
+    text.gsub!(%r{^repository\.workspace = true$}, 'repository = "https://github.com/omnizip/excavate-rs"')
+    text.gsub!(%r{^homepage\.workspace = true$}, 'homepage = "https://github.com/omnizip/excavate-rs"')
+    text.gsub!(%r{^authors\.workspace = true$}, 'authors = ["Ribose Inc."]')
+    text.gsub!(%r{^description\.workspace = true$}, 'description = "Vendored engine for the excavate_ruby native gem"')
+    text.gsub!(%r{^thiserror = \{ workspace = true \}$}, 'thiserror = "1"')
+    text.sub!(%r{\n\[lints\]\nworkspace = true\n}, "\n")
+    File.write(path, text)
+  end
+
+  sync_engine.call("../excavate", "excavate", lambda do |path|
+    de_space.call(path)
+    text = File.read(path)
+    text.gsub!(%r{^thiserror = \{ workspace = true \}$}, 'thiserror = "1"')
+    # Registry omnizip crates: the installed gem cannot resolve git
+    # sources. BCJ2 7z support arrives when omnizip-rs#759 publishes.
+    text.gsub!(%r{^omnizip-[a-z-]+ = \{ git = "[^"]*", branch = "[^"]*", default-features = false \}$}) { |line|
+      name = line[/^omnizip-[a-z-]+/]
+      "#{name} = { version = \"0.21.118\", default-features = false }"
+    }
+    text.sub!(%r{\n\[dependencies\.cabriolet\]\ngit = "https://github\.com/omnizip/cabriolet-rs"\n},
+              "\n[dependencies.cabriolet]\npath = \"../cabriolet\"\n")
+    File.write(path, text)
+  end)
+
+  sync_engine.call("../../cabriolet-rs/cabriolet", "cabriolet", ->(path) { de_space.call(path) })
+end
+
+engine_sync
+
+require "rb_sys/extensiontask"
+
+gemspec = Gem::Specification.load("excavate_ruby.gemspec")
+
+RbSys::ExtensionTask.new("excavate_ruby", gemspec) do |ext|
+  ext.lib_dir = "lib/excavate_ruby"
+  # The cross-gem containers set RUBY_TARGET and rb_sys derives the
+  # native:<platform> tasks from it (the parsanol flow).
+end
+
+desc "Sync the vendored engine crates into ext/"
+task :"engine:sync" do
+  engine_sync
+end
+
+task "gem:native:any" => %w[engine:sync build]
+
+task default: %w[engine:sync compile]
+
+%w[compile package].each do |name|
+  Rake::Task[name].enhance(["engine:sync"]) if Rake::Task.task_defined?(name)
+end

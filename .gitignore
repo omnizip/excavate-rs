@@ -1,3 +1,10 @@
 /target
 scripts/excavate_ruby.*
 scripts/excavate_py.*
+excavate-ruby/ext/excavate/
+excavate-ruby/ext/cabriolet/
+excavate-ruby/target/
+excavate-ruby/pkg/
+excavate-ruby/tmp/
+excavate-ruby/lib/excavate_ruby/excavate_ruby.so
+excavate-ruby/lib/excavate_ruby/excavate_ruby.bundle
