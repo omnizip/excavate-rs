@@ -36,7 +36,7 @@ jobs:
       - uses: PyO3/maturin-action@v1
         with:
           target: ${{ matrix.target }}
-          working-directory: excavate-rs-py
+          working-directory: excavate-py
           args: --release --out ../dist --find-interpreter
           manylinux: auto
           sccache: true
