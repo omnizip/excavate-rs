@@ -44,3 +44,7 @@ jobs:
         with:
           packages-dir: dist/
           skip-existing: true
+          # The API token takes precedence over OIDC trusted publishing
+          # (the publisher is not configured on PyPI); without the
+          # secret the action still attempts trusted publishing.
+          password: ${{ secrets.PYPI_TOKEN }}
