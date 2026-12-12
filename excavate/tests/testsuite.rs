@@ -206,7 +206,6 @@ fn conformance_all_extract_cases() {
                 failed.push(format!("{id}: fixture {fixture} sha mismatch"));
                 continue;
             }
-            let before = failed.len();
             run_extract_case(&id, fixture, &data, expect, &mut failed);
             ran += 1;
         }
