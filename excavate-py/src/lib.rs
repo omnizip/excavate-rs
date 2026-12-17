@@ -4,7 +4,7 @@
 //! `(path, bytes)` pairs one level deep (nested archive entries stay
 //! raw leaf files, matching the Ruby excavate `extract` flow).
 
-use excavate::walker::extract_once;
+use excavate::walker::{extract_once, extract_recursive as extract_recursive_files};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyBytes;
@@ -31,6 +31,21 @@ fn extract(py: Python<'_>, data: &[u8], source_name: &str) -> PyResult<Vec<(Stri
         .collect())
 }
 
+/// Extract `data` recursively: nested archives are expanded in place,
+/// with their contents placed under a path named after the archive.
+#[pyfunction]
+fn extract_recursive(
+    py: Python<'_>,
+    data: &[u8],
+    source_name: &str,
+) -> PyResult<Vec<(String, Py<PyAny>)>> {
+    let out = extract_recursive_files(data, source_name).map_err(error)?;
+    Ok(out
+        .into_iter()
+        .map(|f| (f.path, PyBytes::new(py, &f.content).into()))
+        .collect())
+}
+
 /// excavate: single-level nested-archive extraction.
 #[pymodule]
 fn excavate_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
@@ -46,5 +61,6 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
 fn module_impl(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(detect, m)?)?;
     m.add_function(wrap_pyfunction!(extract, m)?)?;
+    m.add_function(wrap_pyfunction!(extract_recursive, m)?)?;
     Ok(())
 }

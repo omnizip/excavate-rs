@@ -7,7 +7,7 @@
 //! const files = extract(bytes, "hello.zip"); // [[path, Uint8Array], ...]
 //! ```
 
-use excavate::walker::extract_once;
+use excavate::walker::{extract_once, extract_recursive as extract_recursive_files};
 use wasm_bindgen::prelude::*;
 
 /// The archive format of `data` (e.g. `"zip"`), or `undefined`.
@@ -38,6 +38,21 @@ impl WasmExtracted {
 pub fn extract(data: &[u8], source_name: &str) -> Result<Vec<WasmExtracted>, JsValue> {
     let mut out = Vec::new();
     extract_once(data, source_name, 0, &mut out).map_err(|e| JsValue::from_str(&e.to_string()))?;
+    Ok(out
+        .into_iter()
+        .map(|f| WasmExtracted {
+            path: f.path,
+            content: f.content,
+        })
+        .collect())
+}
+
+/// Extract `data` recursively: nested archives are expanded in place,
+/// with their contents placed under a path named after the archive.
+#[wasm_bindgen]
+pub fn extract_recursive(data: &[u8], source_name: &str) -> Result<Vec<WasmExtracted>, JsValue> {
+    let out = extract_recursive_files(data, source_name)
+        .map_err(|e| JsValue::from_str(&e.to_string()))?;
     Ok(out
         .into_iter()
         .map(|f| WasmExtracted {
