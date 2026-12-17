@@ -5,17 +5,25 @@ use thiserror::Error;
 /// Errors raised while recursively extracting nested archives.
 #[derive(Debug, Error)]
 pub enum Error {
-    /// The target directory already exists.
-    #[error("target exists: {path}")]
-    TargetExists { path: String },
+    /// The target path already exists.
+    #[error("Target {kind} `{name}` already exists.")]
+    TargetExists { kind: &'static str, name: String },
 
     /// The target directory is not empty.
-    #[error("target not empty: {path}")]
-    TargetNotEmpty { path: String },
+    #[error("Target directory `{name}` is not empty.")]
+    TargetNotEmpty { name: String },
 
     /// The archive could not be recognised.
     #[error("unknown archive: {path}")]
     UnknownArchive { path: String },
+
+    /// A selected file name was not found among the extracted files.
+    #[error("File `{name}` not found.")]
+    FileNotFound { name: String },
+
+    /// A filter matched no extracted file.
+    #[error("Filter `{pattern}` matched no file.")]
+    FilterNotFound { pattern: String },
 
     /// A nested archive failed and has no fallback.
     #[error("extraction failed for {path}: {source}")]

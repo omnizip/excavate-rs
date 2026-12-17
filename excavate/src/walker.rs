@@ -143,18 +143,218 @@ fn extract_entries<R: omnizip_archive_core::ArchiveReader>(
 }
 
 fn extract_ole(data: &[u8], out: &mut Vec<ExtractedFile>) -> Result<()> {
+    // MSI databases extract their File-table files through the Media
+    // cabinets (embedded `#name` streams); other OLE compound
+    // documents keep the raw stream dump (Ruby OleExtractor).
+    if let Ok(files) = extract_msi_files(data) {
+        if !files.is_empty() {
+            out.extend(files);
+            return Ok(());
+        }
+    }
     let reader = omnizip_ole::reader::OleReader::from_bytes(data)?;
-    for (name, _is_dir, _size) in reader.stream_paths() {
-        let content = reader.read_stream(&name)?;
-        let Some(full) = join_path(name.trim_start_matches('/')) else {
+    let mut lookups: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    let mut dumped = Vec::new();
+    for (name, is_dir, _size) in reader.stream_paths() {
+        if is_dir {
             continue;
+        }
+        let content = reader.read_stream(&name)?;
+        let base = sanitize_ole_filename(&name);
+        let count = lookups.entry(base.clone()).or_insert(0);
+        *count += 1;
+        let filename = if *count > 1 {
+            format!("{base}{count}")
+        } else {
+            base
         };
-        out.push(ExtractedFile {
-            path: full,
+        dumped.push(ExtractedFile {
+            path: filename,
             content,
         });
     }
+    // Ruby `rename_archives`: CAB payloads get a `.cab` suffix.
+    for mut file in dumped {
+        if is_cab(&file.content) {
+            file.path.push_str(".cab");
+        }
+        out.push(file);
+    }
     Ok(())
+}
+
+fn extract_msi_files(data: &[u8]) -> std::result::Result<Vec<ExtractedFile>, ()> {
+    use omnizip_ole::msi::MsiReader;
+
+    let msi = MsiReader::from_bytes(data).map_err(|_| ())?;
+    let entries = msi.install_entries();
+    let media = msi.media_rows();
+    if media.is_empty() {
+        return Ok(Vec::new());
+    }
+    let ole = omnizip_ole::reader::OleReader::from_bytes(data).map_err(|_| ())?;
+    let streams = ole.stream_paths();
+    let mut by_key: std::collections::HashMap<&str, &omnizip_ole::msi::MsiFileEntry> =
+        std::collections::HashMap::new();
+    for entry in &entries {
+        by_key.insert(entry.file_key.as_str(), entry);
+    }
+    let mut out = Vec::new();
+    for row in &media {
+        if row.cabinet.is_empty() {
+            continue;
+        }
+        let Some(cab_data) = embedded_cabinet(&ole, &streams, &row.cabinet) else {
+            continue;
+        };
+        let Ok(cab) = cabriolet::Cabinet::parse(cab_data) else {
+            continue;
+        };
+        let Ok(contents) = cab.extract_all() else {
+            continue;
+        };
+        for (idx, content) in contents {
+            let Some(cab_file) = cab.files.get(idx) else {
+                continue;
+            };
+            let key = basename_of(&cab_file.name);
+            let matched = by_key.get(key.as_str()).copied();
+            let rel = matched
+                .map(|e| e.path.as_str())
+                .filter(|p| !p.is_empty())
+                .unwrap_or(&key);
+            let Some(path) = join_path(rel) else {
+                continue;
+            };
+            out.push(ExtractedFile {
+                path: path.clone(),
+                content: content.clone(),
+            });
+            if let Some(entry) = matched {
+                let key_name = basename_of(&entry.file_key);
+                let target_name = basename_of(&path);
+                if !key_name.is_empty() && !key_name.eq_ignore_ascii_case(&target_name) {
+                    let alias = match path.rsplit_once('/') {
+                        Some((dir, _)) => format!("{dir}/{key_name}"),
+                        None => key_name,
+                    };
+                    if alias != path && !out.iter().any(|f| f.path == alias) {
+                        out.push(ExtractedFile {
+                            path: alias,
+                            content,
+                        });
+                    }
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn embedded_cabinet(
+    ole: &omnizip_ole::reader::OleReader,
+    streams: &[(String, bool, u64)],
+    cabinet: &str,
+) -> Option<Vec<u8>> {
+    let name = cabinet.strip_prefix('#')?;
+    for (path, is_dir, _) in streams {
+        if *is_dir {
+            continue;
+        }
+        let encoded: Vec<u16> = path.encode_utf16().collect();
+        if omnizip_ole::msi::decode_stream_name(&encoded) == name {
+            if let Ok(data) = ole.read_stream(path) {
+                if is_cab(&data) {
+                    return Some(data);
+                }
+            }
+        }
+    }
+    for probe in [name.to_string(), cabinet.to_string()] {
+        if let Ok(data) = ole.read_stream(&probe) {
+            if is_cab(&data) {
+                return Some(data);
+            }
+        }
+    }
+    for prefix in [0x01u8, 0x05u8] {
+        let mut units: Vec<u16> = vec![u16::from(prefix)];
+        units.extend(
+            name.chars()
+                .map(|c| u16::try_from(c as u32).unwrap_or(u16::MAX)),
+        );
+        let probe = String::from_utf16_lossy(&units);
+        if let Ok(data) = ole.read_stream(&probe) {
+            if is_cab(&data) {
+                return Some(data);
+            }
+        }
+    }
+    None
+}
+
+fn basename_of(name: &str) -> String {
+    name.rsplit(['/', '\\']).next().unwrap_or(name).to_string()
+}
+
+fn is_cab(data: &[u8]) -> bool {
+    data.len() >= 8 && &data[0..8] == b"MSCF\x00\x00\x00\x00"
+}
+
+fn sanitize_ole_filename(name: &str) -> String {
+    let base = basename_of(name);
+    base.trim()
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '.' || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect()
+}
+
+/// Extract `data` and recursively expand nested archives (detected by
+/// content): a nested archive's contents replace it under a directory
+/// named after its path. Nested archives that fail to expand stay as
+/// leaf files (Ruby `extract_and_replace` rescue rule).
+///
+/// # Errors
+///
+/// Returns the top-level extraction error.
+pub fn extract_recursive(data: &[u8], source_name: &str) -> Result<Vec<ExtractedFile>> {
+    let mut once = Vec::new();
+    extract_once(data, source_name, 0, &mut once)?;
+    Ok(expand_recursive(once, 0))
+}
+
+pub(crate) fn expand_recursive(files: Vec<ExtractedFile>, depth: usize) -> Vec<ExtractedFile> {
+    let mut out = Vec::new();
+    for file in files {
+        if depth >= MAX_DEPTH || detect_bytes(&file.content).is_none() {
+            out.push(file);
+            continue;
+        }
+        let child_name = basename_of(&file.path);
+        let result = (|| -> Result<Vec<ExtractedFile>> {
+            let mut once = Vec::new();
+            extract_once(&file.content, &child_name, 0, &mut once)?;
+            Ok(expand_recursive(once, depth + 1))
+        })();
+        match result {
+            Ok(children) => {
+                for child in children {
+                    out.push(ExtractedFile {
+                        path: format!("{}/{}", file.path, child.path),
+                        content: child.content,
+                    });
+                }
+            }
+            Err(_) => out.push(file),
+        }
+    }
+    out
 }
 
 /// Ruby `RpmExtractor`: the raw payload under
