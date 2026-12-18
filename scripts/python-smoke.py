@@ -15,7 +15,7 @@ built = [
     for p in pathlib.Path(__file__).parent.parent.glob("target/debug/libexcavate_py.*")
     if p.suffix in (".dylib", ".so")
 ]
-if built and not list(ext.glob("excavate_py.so")):
+if built:
     # Python's import suffix is .so on both Linux and macOS.
     shutil.copy(built[0], ext / "excavate_py.so")
 sys.path.insert(0, str(ext))
@@ -26,10 +26,12 @@ assert excavate_py.detect(data) == "zip", "detect wrong"
 files = excavate_py.extract(data, "hello.zip")
 expected = [("hello.txt", b"hello\n"), ("dir/nested.txt", b"nested\n")]
 assert files == expected, f"extract mismatch: {files}"
+recursive = excavate_py.extract_recursive(data, "hello.zip")
+assert recursive == expected, f"extract_recursive mismatch: {recursive}"
 try:
     excavate_py.extract(b"plainly not an archive", "plain.txt")
     raise AssertionError("non-archive extraction did not raise")
 except ValueError:
     # Ruby parity: the root of a non-archive is an UnknownArchive error.
     pass
-print(f"python smoke: detect ok, {len(files)} files extracted, non-archive raises")
+print(f"python smoke: detect ok, {len(files)} files extracted, recursive ok, non-archive raises")
