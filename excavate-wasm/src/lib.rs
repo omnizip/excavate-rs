@@ -61,3 +61,40 @@ pub fn extract_recursive(data: &[u8], source_name: &str) -> Result<Vec<WasmExtra
         })
         .collect())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HELLO: &[u8] = include_bytes!("../../fixtures/hello.zip");
+
+    #[test]
+    fn detects_and_extracts_once() {
+        assert_eq!(detect(HELLO), Some("zip"));
+        let files = extract(HELLO, "hello.zip").expect("extract");
+        let pairs: Vec<(String, Vec<u8>)> = files
+            .into_iter()
+            .map(|f| (f.path.clone(), f.content()))
+            .collect();
+        assert_eq!(
+            pairs,
+            vec![
+                ("hello.txt".to_string(), b"hello\n".to_vec()),
+                ("dir/nested.txt".to_string(), b"nested\n".to_vec()),
+            ]
+        );
+    }
+
+    #[test]
+    fn extracts_recursively_at_parity() {
+        let once = extract(HELLO, "hello.zip").expect("extract");
+        let recursive = extract_recursive(HELLO, "hello.zip").expect("recursive");
+        let once_pairs: Vec<(String, Vec<u8>)> =
+            once.iter().map(|f| (f.path.clone(), f.content())).collect();
+        let recursive_pairs: Vec<(String, Vec<u8>)> = recursive
+            .iter()
+            .map(|f| (f.path.clone(), f.content()))
+            .collect();
+        assert_eq!(recursive_pairs, once_pairs);
+    }
+}
