@@ -1,10 +1,16 @@
 name: npm
 
-# Builds the wasm-bindgen package from excavate-wasm and publishes
-# @omnizip/excavate-wasm to npm via OIDC trusted publishing
-# (`id-token: write`; no NPM_TOKEN secret). Mirrors parsanol's
-# wasm-publish.yml / publish.yml: Node 24 (npm 11.5.1+ for OIDC
-# trusted publishing) and `--provenance`.
+# Builds the wasm-bindgen package and publishes @omnizip/excavate to npm
+# via OIDC trusted publishing (`id-token: write`; no token — Node 24
+# bundles npm >= 11.5.1 with OIDC support). Owner-gated via
+# workflow_dispatch. Build logic lives in scripts/build-npm-package.sh,
+# which is also the local bootstrap command for the first publish.
+#
+# Note: npm trusted publishing can only be configured once the package
+# exists — bootstrap the first version locally (see
+# scripts/build-npm-package.sh), then register the trusted publisher
+# (`npm trust github @omnizip/excavate --repo omnizip/excavate-rs
+# --file npm.yml --allow-publish`).
 
 on:
   workflow_dispatch:
@@ -15,7 +21,7 @@ permissions:
 
 jobs:
   publish:
-    name: Build and publish @omnizip/excavate-wasm to npm
+    name: Build and publish @omnizip/excavate to npm
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -44,39 +50,10 @@ jobs:
 
       # Generated npm payload lives OUTSIDE the crate dir so it can never
       # leak into a `cargo publish` tarball; /wasm/ is gitignored.
-      - name: Build wasm-pack
-        run: wasm-pack build excavate-wasm --target web --scope omnizip --out-dir ../wasm --release
-
-      - name: Prepare npm package
-        run: |
-          cd wasm
-          node -e "
-            const fs = require('fs');
-            const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-            pkg.name = '@omnizip/excavate-wasm';
-            pkg.description = 'excavate — single-level nested-archive extraction (zip/tar/gzip/xz/cpio/rpm/xar/OLE/CAB/7z) — WebAssembly bindings';
-            pkg.repository = { type: 'git', url: 'https://github.com/omnizip/excavate-rs' };
-            pkg.keywords = ['archive', 'extraction', 'zip', 'tar', 'wasm', 'rust'];
-            pkg.license = 'MIT OR Apache-2.0';
-            pkg.files = ['excavate_wasm_bg.wasm', 'excavate_wasm_bg.wasm.d.ts', 'excavate_wasm.js', 'excavate_wasm.d.ts', 'README.md'];
-            delete pkg.main;
-            pkg.module = 'excavate_wasm.js';
-            pkg.types = 'excavate_wasm.d.ts';
-            pkg.exports = {
-              '.': { types: './excavate_wasm.d.ts', default: './excavate_wasm.js' },
-              './package.json': './package.json',
-            };
-            fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
-          "
-          # The README ships as a committed template (backtick-safe outside
-          # node -e). The cwd is wasm/ (the step cd'd there for the node block).
-          cp ../tools/wasm-README.md README.md
+      - name: Build npm package
+        run: bash scripts/build-npm-package.sh
 
       - name: Publish to npm
         run: cd wasm && npm publish --access public --provenance
         env:
-          # Optional bootstrap token: an NPM_TOKEN secret (publish scope
-          # for @omnizip) lets the first publish create the package; once
-          # trusted publishing is configured on npmjs.com the secret can
-          # be removed and OIDC (empty token) takes over.
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NODE_AUTH_TOKEN: "" # explicit: trusted publishing only, no token
