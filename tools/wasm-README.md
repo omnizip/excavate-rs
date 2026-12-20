@@ -1,4 +1,4 @@
-# @omnizip/excavate-wasm
+# @omnizip/excavate
 
 excavate — single-level nested-archive extraction (zip, tar, gzip, xz,
 cpio, rpm, xar, OLE, CAB, 7z) compiled to WebAssembly for JS/TS.
@@ -6,7 +6,7 @@ cpio, rpm, xar, OLE, CAB, 7z) compiled to WebAssembly for JS/TS.
 ## Browser
 
 ```js
-import init, { detect, extract } from "@omnizip/excavate-wasm";
+import init, { detect, extract } from "@omnizip/excavate";
 
 await init(); // fetches excavate_wasm_bg.wasm next to the module
 const format = detect(bytes); // "zip" or undefined
@@ -22,11 +22,11 @@ Node's fetch does not serve package-relative paths, so read the wasm
 bytes and pass them to `initSync`:
 
 ```js
-import { initSync, detect, extract } from "@omnizip/excavate-wasm";
+import { initSync, detect, extract } from "@omnizip/excavate";
 import { readFileSync } from "node:fs";
 
 initSync({
-  module: readFileSync("node_modules/@omnizip/excavate-wasm/excavate_wasm_bg.wasm"),
+  module: readFileSync("node_modules/@omnizip/excavate/excavate_wasm_bg.wasm"),
 });
 
 const files = extract(new Uint8Array(buffer), "hello.zip");

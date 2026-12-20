@@ -2,7 +2,7 @@
 //! JS/TS.
 //!
 //! ```js
-//! import init, { detect, extract } from "excavate-wasm";
+//! import init, { detect, extract } from "@omnizip/excavate";
 //! await init();
 //! const files = extract(bytes, "hello.zip"); // [[path, Uint8Array], ...]
 //! ```
