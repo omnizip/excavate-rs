@@ -75,4 +75,8 @@ jobs:
       - name: Publish to npm
         run: cd wasm && npm publish --access public --provenance
         env:
-          NODE_AUTH_TOKEN: "" # explicit: OIDC trusted publishing only, no token
+          # Optional bootstrap token: an NPM_TOKEN secret (publish scope
+          # for @omnizip) lets the first publish create the package; once
+          # trusted publishing is configured on npmjs.com the secret can
+          # be removed and OIDC (empty token) takes over.
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
