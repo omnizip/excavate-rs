@@ -1,50 +1,84 @@
 name: PyPI
 
-# Publish the maturin wheels to PyPI via trusted publishing (OIDC).
-# Owner-gated twice over: dispatch-only, and the trusted publisher must
-# be configured for the package on pypi.org (the rubygems doctrine).
+# Publishes the maturin wheels built by wheels.yml to PyPI with the
+# owner-gated PYPI_TOKEN secret. Mirrors parsanol-python's publish.yml:
+# build through the reusable wheels workflow, upload every wheel from a
+# single ubuntu-latest job (pypa/gh-action-pypi-publish only runs on
+# Linux), then audit the PUBLISHED release from PyPI on each platform.
 
 on:
   workflow_dispatch:
 
 permissions:
   contents: read
-  id-token: write
 
 jobs:
-  build-and-publish:
+  wheels:
+    uses: ./.github/workflows/wheels.yml
+
+  publish:
+    needs: wheels
+    # The best-effort cross legs are continue-on-error and can mark the
+    # reusable workflow failed at the boundary; still publish whatever
+    # wheels built — the audit job is the honesty leg.
+    if: ${{ !cancelled() && needs.wheels.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: wheels-*
+          path: dist
+          merge-multiple: true
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
+          password: ${{ secrets.PYPI_TOKEN }}
+          skip-existing: true
+
+  audit:
+    needs: publish
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-          - os: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-gnu
-          - os: macos-15
-            target: aarch64-apple-darwin
-          - os: macos-15-intel
-            target: x86_64-apple-darwin
-          - os: windows-2025
-            target: x86_64-pc-windows-msvc
+        os: [ubuntu-latest, macos-15, windows-2025]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
-      - uses: PyO3/maturin-action@v1
-        with:
-          target: ${{ matrix.target }}
-          working-directory: excavate-py
-          args: --release --out ../dist --find-interpreter
-          manylinux: auto
-          sccache: true
-      - uses: pypa/gh-action-pypi-publish@release/v1
-        with:
-          packages-dir: dist/
-          skip-existing: true
-          # The API token takes precedence over OIDC trusted publishing
-          # (the publisher is not configured on PyPI); without the
-          # secret the action still attempts trusted publishing.
-          password: ${{ secrets.PYPI_TOKEN }}
+          python-version: "3.12"
+      - name: Install the PUBLISHED release from PyPI
+        shell: bash
+        # The CDN can lag the upload by a few seconds; retry, do not fail
+        # on the first 404.
+        run: |
+          installed=0
+          for attempt in $(seq 1 12); do
+            if python -m pip install --upgrade --no-cache-dir excavate-rs; then
+              installed=1
+              break
+            fi
+            echo "attempt $attempt: not visible yet; retrying"
+            sleep 15
+          done
+          test "$installed" = 1
+      - name: The installed version is this commit's version
+        shell: bash
+        run: |
+          python - <<'PY'
+          import importlib.metadata as m
+          import pathlib
+          import re
+
+          want = re.search(
+              r'^version = "([^"]+)"',
+              pathlib.Path("excavate-py/pyproject.toml").read_text(encoding="utf-8"),
+              re.M,
+          ).group(1)
+          got = m.version("excavate-rs")
+          assert got == want, f"PyPI served {got}, this commit is {want}"
+          print("audited excavate-rs", got)
+          PY
+      - name: Smoke the published wheel
+        shell: bash
+        run: python scripts/wheel_smoke.py fixtures/hello.zip

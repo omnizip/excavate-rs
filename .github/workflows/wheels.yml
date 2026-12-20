@@ -1,24 +1,33 @@
 name: Wheels
 
-# maturin-built abi3 wheels for the supported platforms, uploaded as
-# workflow artifacts. Publishing to PyPI stays a separate, owner-gated
-# step (trusted publishing), mirroring the ruby-native-gem doctrine.
+# maturin-built abi3 wheels for every supported platform, uploaded as
+# workflow artifacts. Publishing to PyPI is the separate, owner-gated
+# pypi.yml workflow (which calls this one). Mirrors parsanol-python's
+# wheels.yml: native runners for every first-class target, best-effort
+# cross-arch Linux legs that never block, and a wheel smoke on every
+# native leg (installs the built wheel and exercises `excavate`).
 
 on:
   workflow_dispatch:
   workflow_call:
   pull_request:
     paths:
-      - 'excavate-py/pyproject.toml'
-      - 'excavate-py/src/**'
-      - 'excavate-py/python/**'
+      - 'excavate-py/**'
+      - 'excavate/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'scripts/wheel_smoke.py'
+      - 'fixtures/hello.zip'
       - '.github/workflows/wheels.yml'
 
 permissions:
   contents: read
 
 jobs:
-  build:
+  # -- native runners ----------------------------------------------------
+  # x86_64/aarch64 glibc + musl (maturin-action's manylinux images),
+  # macOS arm64/x86_64, Windows x64/arm64.
+  build-native:
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -26,36 +35,120 @@ jobs:
         include:
           - os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
+            manylinux: auto
+            dist: manylinux-x86_64
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-musl
+            manylinux: musllinux_1_2
+            dist: musllinux-x86_64
+            musl: true
           - os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
+            manylinux: auto
+            dist: manylinux-aarch64
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+            manylinux: musllinux_1_2
+            dist: musllinux-aarch64
+            musl: true
           - os: macos-15
             target: aarch64-apple-darwin
+            manylinux: off
+            dist: macos-arm64
           - os: macos-15-intel
             target: x86_64-apple-darwin
+            manylinux: off
+            dist: macos-x86_64
           - os: windows-2025
             target: x86_64-pc-windows-msvc
+            manylinux: off
+            dist: windows-amd64
+          - os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            manylinux: off
+            dist: windows-arm64
     steps:
       - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
-      - uses: PyO3/maturin-action@v1
+          python-version: "3.12"
+      - name: Build the wheel
+        uses: PyO3/maturin-action@v1
         with:
           target: ${{ matrix.target }}
           working-directory: excavate-py
           args: --release --out ../dist --find-interpreter
-          manylinux: auto
+          manylinux: ${{ matrix.manylinux }}
           sccache: true
-      - name: Smoke the built wheel
+      - name: Smoke the built wheel (glibc/macOS/Windows)
+        if: matrix.musl != true
         shell: bash
         run: |
-          python -m pip install --force-reinstall dist/*.whl
-          python - <<'PY'
-          import excavate
-          print("wheel smoke ok:", excavate.__name__)
-          PY
+          python -m pip install --force-reinstall --no-cache-dir dist/*.whl
+          python scripts/wheel_smoke.py fixtures/hello.zip
+      - name: Smoke the built wheel (musllinux)
+        if: matrix.musl == true
+        shell: bash
+        # A musllinux wheel only installs on a musl Python; smoke it in an
+        # alpine container of the runner's own architecture.
+        run: |
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE":/io -w /io \
+            alpine:3.20 \
+            sh -c 'apk add --no-cache python3 py3-pip >/dev/null && \
+              pip3 install --break-system-packages --no-cache-dir dist/*.whl && \
+              python3 scripts/wheel_smoke.py fixtures/hello.zip'
       - uses: actions/upload-artifact@v4
         with:
-          name: wheels-${{ matrix.target }}
+          name: wheels-${{ matrix.dist }}
+          path: dist/*.whl
+          if-no-files-found: error
+
+  # -- best-effort cross-arch Linux legs ---------------------------------
+  # Cross-compiled via maturin-action's rust-cross images. Each leg is
+  # continue-on-error so a missing cross toolchain never blocks the
+  # native wheel set or the publish step; skipped on pull_request.
+  build-cross:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ matrix.allow_fail == true }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: armv7-unknown-linux-gnueabihf
+            manylinux: auto
+            dist: manylinux-armv7l
+            allow_fail: true
+          - target: powerpc64le-unknown-linux-gnu
+            manylinux: auto
+            dist: manylinux-ppc64le
+            allow_fail: true
+          - target: s390x-unknown-linux-gnu
+            manylinux: auto
+            dist: manylinux-s390x
+            allow_fail: true
+          - target: riscv64gc-unknown-linux-gnu
+            manylinux: auto
+            dist: manylinux-riscv64
+            allow_fail: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: all
+      - name: Build the wheel
+        uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.target }}
+          working-directory: excavate-py
+          args: --release --out ../dist --find-interpreter
+          manylinux: ${{ matrix.manylinux }}
+          sccache: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheels-${{ matrix.dist }}
           path: dist/*.whl
           if-no-files-found: error
