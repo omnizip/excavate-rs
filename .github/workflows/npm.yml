@@ -1,34 +1,78 @@
 name: npm
 
-# wasm-bindgen → npm publish for the excavate-wasm crate.
-# Publishing is owner-gated: the workflow requires an NPM_TOKEN secret
-# and runs on dispatch only (the rubygems/PyPI doctrine).
+# Builds the wasm-bindgen package from excavate-wasm and publishes
+# @omnizip/excavate-wasm to npm via OIDC trusted publishing
+# (`id-token: write`; no NPM_TOKEN secret). Mirrors parsanol's
+# wasm-publish.yml / publish.yml: Node 24 (npm 11.5.1+ for OIDC
+# trusted publishing) and `--provenance`.
 
 on:
   workflow_dispatch:
 
 permissions:
   contents: read
+  id-token: write
 
 jobs:
   publish:
+    name: Build and publish @omnizip/excavate-wasm to npm
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: excavate-wasm
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
-      - uses: Swatinem/rust-cache@v2
-      - uses: jetli/wasm-pack-action@v0.4.0
-      - name: Build the wasm package
-        run: wasm-pack build --release --target web --scope omnizip
-      - name: Publish to npm
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        working-directory: excavate-wasm/pkg
+
+      - name: Cache cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install wasm-pack
+        uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack
+
+      # Trusted publishing requires npm >= 11.5.1 (OIDC support).
+      # Node 24 bundles npm 11; Node 22 bundles npm 10, which cannot
+      # authenticate via OIDC.
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+
+      # Generated npm payload lives OUTSIDE the crate dir so it can never
+      # leak into a `cargo publish` tarball; /wasm/ is gitignored.
+      - name: Build wasm-pack
+        run: wasm-pack build excavate-wasm --target web --scope omnizip --out-dir ../wasm --release
+
+      - name: Prepare npm package
         run: |
-          npm config set publish-config.access public
-          npm publish
+          cd wasm
+          node -e "
+            const fs = require('fs');
+            const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+            pkg.name = '@omnizip/excavate-wasm';
+            pkg.description = 'excavate — single-level nested-archive extraction (zip/tar/gzip/xz/cpio/rpm/xar/OLE/CAB/7z) — WebAssembly bindings';
+            pkg.repository = { type: 'git', url: 'https://github.com/omnizip/excavate-rs' };
+            pkg.keywords = ['archive', 'extraction', 'zip', 'tar', 'wasm', 'rust'];
+            pkg.license = 'MIT OR Apache-2.0';
+            pkg.files = ['excavate_wasm_bg.wasm', 'excavate_wasm_bg.wasm.d.ts', 'excavate_wasm.js', 'excavate_wasm.d.ts', 'README.md'];
+            delete pkg.main;
+            pkg.module = 'excavate_wasm.js';
+            pkg.types = 'excavate_wasm.d.ts';
+            pkg.exports = {
+              '.': { types: './excavate_wasm.d.ts', default: './excavate_wasm.js' },
+              './package.json': './package.json',
+            };
+            fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
+          "
+          # The README ships as a committed template (backtick-safe outside
+          # node -e). The cwd is wasm/ (the step cd'd there for the node block).
+          cp ../tools/wasm-README.md README.md
+
+      - name: Publish to npm
+        run: cd wasm && npm publish --access public --provenance
+        env:
+          NODE_AUTH_TOKEN: "" # explicit: OIDC trusted publishing only, no token
